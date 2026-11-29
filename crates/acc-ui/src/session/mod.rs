@@ -564,6 +564,7 @@ impl SessionView {
             }
             self.items[i].detail = detail;
         }
+        let was_completed = self.items[i].status == ItemStatus::Completed;
         if let Some(s) = status {
             self.items[i].status = s;
             self.items[i].completed_at_ms = completed_at_ms;
@@ -585,7 +586,10 @@ impl SessionView {
                 for f in files {
                     self.record_edit(&item, f, ch);
                 }
-                self.bump_parent(&item, |s| s.edits += 1, ch);
+                // A repeated completion is the same edit.
+                if !was_completed {
+                    self.bump_parent(&item, |s| s.edits += 1, ch);
+                }
             }
             Detail::Tool { tool, paths, .. }
                 if tool == "imageView" && status == Some(ItemStatus::Completed) =>
@@ -1142,7 +1146,8 @@ fn shorten(s: &str, max: usize) -> String {
     }
     let cut: String = s.chars().take(max).collect();
     let cut = match cut.rfind(char::is_whitespace) {
-        Some(i) if i > max / 2 => &cut[..i],
+        // `i` is a byte offset; `max` counts characters.
+        Some(i) if cut[..i].chars().count() > max / 2 => &cut[..i],
         _ => cut.as_str(),
     };
     format!(

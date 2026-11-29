@@ -785,6 +785,35 @@ fn harness_title_wins_over_the_prompt() {
 }
 
 #[test]
+fn non_ascii_titles_cut_at_a_late_word_boundary() {
+    let mut view = SessionView::new();
+    let title = format!("{} {}", "日".repeat(20), "本".repeat(100));
+    apply(&mut view, &[json!({"type":"title_changed","title":title})]);
+    // The only space is 20 characters in, before half of 80, so the cut
+    // ignores it; counted in bytes (60) it used to stop there.
+    let shown = view.header().title.clone().unwrap();
+    assert_eq!(shown.chars().count(), 81, "{shown}");
+}
+
+#[test]
+fn a_repeated_edit_completion_counts_once_for_its_subagent() {
+    let mut view = SessionView::new();
+    let done = json!({"type":"item_completed","id":"f","status":"completed",
+        "detail":{"type":"file_change","tool":"Edit","files":[{"path":"/w/a.rs","kind":"update","hunks":[],"added":1,"removed":0}]}});
+    apply(
+        &mut view,
+        &[
+            json!({"type":"item_started","id":"s","kind":"subagent","detail":{"type":"subagent","tool":"Task","description":"Fix it","prompt":"Fix the bug"}}),
+            json!({"type":"item_started","id":"f","kind":"file_change","parent":"s","detail":{"type":"file_change","tool":"Edit","files":[]}}),
+            done,
+            json!({"type":"item_completed","id":"f","status":"completed"}),
+        ],
+    );
+    assert_eq!(view.files()[0].edits.len(), 1);
+    assert_eq!(view.subagents()[0].edits, 1);
+}
+
+#[test]
 fn now_shows_running_items_and_coordination() {
     let mut view = SessionView::new();
     view.set_root("/work");

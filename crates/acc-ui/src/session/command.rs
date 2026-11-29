@@ -137,9 +137,16 @@ impl Recognised {
         } else {
             dv
         };
-        // A file that isn't there wasn't read.
-        self.reads
-            .retain(|r| !out.contains(&format!("{}: No such file or directory", r.raw)));
+        // A file that isn't there wasn't read: `cat: b: No such file or
+        // directory`, `sed: can't read b: …`. The name must be whole, so a
+        // missing `xa.rs` keeps `a.rs`.
+        self.reads.retain(|r| {
+            let tail = format!("{}: No such file or directory", r.raw);
+            !out.lines().any(|l| {
+                l.strip_suffix(tail.as_str())
+                    .is_some_and(|head| head.ends_with(": ") || head.ends_with(' '))
+            })
+        });
     }
 }
 
@@ -449,8 +456,17 @@ fn classify(seg: &Segment, cwd: &mut Option<String>) -> Class {
     }
     let args: Vec<&str> = rest.iter().map(|(w, _)| w.as_str()).collect();
     if program == "cd" {
-        *cwd = match rest.first() {
-            Some((d, true)) => resolve(cwd.as_deref(), d),
+        // Past `-P`, `-L` and `--`; `cd -` goes back somewhere unknown.
+        let mut dirs = rest
+            .iter()
+            .skip_while(|(w, lit)| *lit && w.len() > 1 && w.starts_with('-') && w != "--");
+        let dirs = if matches!(dirs.clone().next(), Some((w, true)) if w == "--") {
+            dirs.nth(1)
+        } else {
+            dirs.next()
+        };
+        *cwd = match dirs {
+            Some((d, true)) if d != "-" => resolve(cwd.as_deref(), d),
             _ => None,
         };
         return Class::Trivial;
@@ -1014,6 +1030,25 @@ mod tests {
         r.read_output("hello\ncat: b: No such file or directory\n");
         assert_eq!(r.reads.len(), 1);
         assert_eq!(r.reads[0].path, "/w/a");
+        // A missing file whose name ends with a read one's keeps it.
+        let mut r = recognise("cat a.rs xa.rs", Some("/w"));
+        r.read_output("fn main() {}\ncat: xa.rs: No such file or directory\n");
+        assert_eq!(r.reads.len(), 1);
+        assert_eq!(r.reads[0].path, "/w/a.rs");
+        // Printed contents that mention the error aren't the error.
+        let mut r = recognise("cat a.md", Some("/w"));
+        r.read_output("Shows `a.md: No such file or directory` on a typo.\n");
+        assert_eq!(r.reads.len(), 1);
+    }
+
+    #[test]
+    fn cd_options_are_not_directories() {
+        assert_eq!(reads("cd -P sub && cat a", Some("/w")), ["/w/sub/a"]);
+        assert_eq!(reads("cd -- sub && cat a", Some("/w")), ["/w/sub/a"]);
+        assert_eq!(reads("cd -L -- /x && cat a", Some("/w")), ["/x/a"]);
+        assert_eq!(reads("cd -- -d && cat a", Some("/w")), ["/w/-d/a"]);
+        // `cd -` goes back to a directory we don't know.
+        assert!(reads("cd - && cat a", Some("/w")).is_empty());
     }
 
     #[test]
