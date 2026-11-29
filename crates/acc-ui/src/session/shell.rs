@@ -90,6 +90,13 @@ mod tests {
             unwrap_shell(r#"/usr/bin/zsh -lc "rg --files -g '"'!**/.git/**'"'""#),
             "rg --files -g '!**/.git/**'"
         );
+        // Quoted and bare pieces run together into one word.
+        assert_eq!(unwrap_shell(r#"sh -c 'echo '"$HOME"/x"#), "echo $HOME/x");
+        assert_eq!(unwrap_shell(r"bash -c 'a'\ 'b'"), "a b");
+        // Inside `"..."` other backslashes stay, and an escaped newline goes.
+        assert_eq!(unwrap_shell("bash -c \"grep \\d \\\nx\""), "grep \\d x");
+        // A bare script is taken as it is.
+        assert_eq!(unwrap_shell("bash -lc cargo test"), "cargo test");
     }
 
     #[test]
@@ -99,6 +106,9 @@ mod tests {
             "bash script.sh",
             "zsh -lc 'unterminated",
             "zsh -lc 'a' 'b'",
+            "zsh -lc \"unterminated",
+            "zsh -lc 'a'\"b",
+            "zsh -lc 'a'\\",
             "zsh --login -c 'x'",
         ] {
             assert_eq!(unwrap_shell(c), c);

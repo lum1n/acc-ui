@@ -646,6 +646,12 @@ mod tests {
         assert_eq!(d(Family::Cargo, "cargo test", failed), (Some((0, 0)), Some(true)));
         let failed = "error: 2 targets failed:\n    `--lib`\n    `--test api`\n";
         assert_eq!(d(Family::Cargo, "cargo test", failed), (None, None));
+        // Other loose `error:` lines still count next to them.
+        let broken = "error: linking with `cc` failed\nerror: aborting due to 1 previous error\nerror: test failed, to rerun pass `--lib`\n";
+        assert_eq!(
+            d(Family::Cargo, "cargo test", broken),
+            (Some((1, 0)), Some(false))
+        );
     }
 
     #[test]

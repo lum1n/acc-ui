@@ -785,6 +785,29 @@ fn harness_title_wins_over_the_prompt() {
 }
 
 #[test]
+fn harness_titles_are_shortened_like_prompts() {
+    let mut view = SessionView::new();
+    let long = format!(
+        "\n  First line of a long prompt {}\nsecond line",
+        "word ".repeat(30)
+    );
+    apply(&mut view, &[json!({"type":"title_changed","title":long})]);
+    let title = view.header().title.clone().unwrap();
+    assert!(title.starts_with("First line of a long prompt word"), "{title}");
+    assert!(title.ends_with('…') && !title.contains('\n'), "{title}");
+    assert!(title.chars().count() <= 81, "{title}");
+
+    // A blank title keeps the one before it.
+    apply(&mut view, &[json!({"type":"title_changed","title":" \n\t"})]);
+    assert_eq!(view.header().title.as_deref(), Some(title.as_str()));
+    apply(
+        &mut view,
+        &[json!({"type":"title_changed","title":"\nBug fix\nmore"})],
+    );
+    assert_eq!(view.header().title.as_deref(), Some("Bug fix"));
+}
+
+#[test]
 fn now_shows_running_items_and_coordination() {
     let mut view = SessionView::new();
     view.set_root("/work");
