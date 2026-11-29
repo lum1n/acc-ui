@@ -249,8 +249,10 @@ cost:
 - The `acc_ui` MCP server is POSIX `sh` plus `awk`, so nothing is installed on hosts.
   - `acc_ui_render(spec)` returns at once.
   - `acc_ui_ask(spec)` waits for `~/.acc-ui/<session>/<spec id>/answer.json`, which
-    the client writes with `answer_script`. A spec id asks once per session: asking
-    again with an id that waits or was answered is a tool error.
+    the client writes with `answer_script`. Apps see the call in the session's events
+    before the server gets it, so an answer written just before the call arrives
+    still counts. A spec id asks once per session: asking again with an id that waits
+    or was answered is a tool error.
 - `setup_script()` installs the server under a content-hashed path, and
   `mcp_server(path, session)` gives the server for ACC's `LaunchRequest.mcp_servers`,
   which adds it to that one session next to the harness's own servers (Claude, Codex
